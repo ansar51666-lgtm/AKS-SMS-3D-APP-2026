@@ -1,1 +1,569 @@
 
+================================================================================
+1. .github/workflows/build-apk.yml
+================================================================================
+name: Build AKS SMS 3D APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Generate Gradle Wrapper if missing
+        run: |
+          if [ ! -f "./gradlew" ]; then
+            gradle wrapper --gradle-version 8.7
+          fi
+          chmod +x gradlew
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AKS-SMS-3D-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+
+================================================================================
+2. settings.gradle.kts
+================================================================================
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "AKS-SMS-3D"
+include(":app")
+
+
+================================================================================
+3. build.gradle.kts
+================================================================================
+plugins {
+    id("com.android.application") version "8.5.2" apply false
+    id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+}
+
+
+================================================================================
+4. gradle.properties
+================================================================================
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+kotlin.code.style=official
+android.nonTransitiveRClass=true
+
+
+================================================================================
+5. app/build.gradle.kts
+================================================================================
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.aks.smssender3d"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.aks.smssender3d"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0"
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.14"
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_CODES.JAVA_17
+        targetCompatibility = JavaVersion.VERSION_CODES.JAVA_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    packaging {
+        resources {
+            excludes += setOf(
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE",
+                "META-INF/LICENSE.txt",
+                "META-INF/license.txt",
+                "META-INF/NOTICE",
+                "META-INF/NOTICE.txt",
+                "META-INF/notice.txt",
+                "META-INF/ASL2.0",
+                "META-INF/*.kotlin_module"
+            )
+        }
+    }
+}
+
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.9.0")
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // Excel (.xlsx/.xls) & PDF extraction
+    implementation("org.apache.poi:poi-ooxml:5.2.5")
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+}
+
+
+================================================================================
+6. app/src/main/AndroidManifest.xml
+================================================================================
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
+
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@drawable/ic_msg_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@drawable/ic_msg_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AksSms3D">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".SmsSenderService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+    </application>
+
+</manifest>
+
+
+================================================================================
+7. app/src/main/res/drawable/ic_msg_launcher.xml
+================================================================================
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0D47A1"
+        android:pathData="M0,0h108v108h-108z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M22,28h64c3.3,0 6,2.7 6,6v32c0,3.3 -2.7,6 -6,6H36L22,84V34C22,30.7 24.7,28 28,28z" />
+    <path
+        android:fillColor="#1976D2"
+        android:pathData="M34,44h40v5h-40zM34,54h28v5h-28z" />
+</vector>
+
+
+================================================================================
+8. app/src/main/res/values/strings.xml
+================================================================================
+<resources>
+    <string name="app_name">AKS SMS 3D</string>
+</resources>
+
+
+================================================================================
+9. app/src/main/res/values/themes.xml
+================================================================================
+<resources>
+    <style name="Theme.AksSms3D" parent="android:Theme.Material.NoActionBar" />
+</resources>
+
+
+================================================================================
+10. app/src/main/java/com/aks/smssender3d/NumberExtractor.kt
+================================================================================
+package com.aks.smssender3d
+
+import android.content.Context
+import android.net.Uri
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import org.apache.poi.ss.usermodel.WorkbookFactory
+import java.io.BufferedReader
+import java.io.InputStreamReader
+
+object NumberExtractor {
+    private val phoneRegex = Regex("""\+?\d[\d\s\-()]{6,15}\d""")
+
+    fun extractFromRawText(input: String): List<String> {
+        return phoneRegex.findAll(input)
+            .map { match ->
+                val cleaned = match.value.replace(Regex("""[^\d+]"""), "")
+                if (cleaned.startsWith("00")) "+" + cleaned.drop(2) else cleaned
+            }
+            .filter { it.replace("+", "").length in 7..15 }
+            .distinct()
+            .toList()
+    }
+
+    fun extractFromUri(context: Context, uri: Uri): List<String> {
+        val name = uri.lastPathSegment?.lowercase() ?: ""
+        val mime = context.contentResolver.getType(uri)?.lowercase() ?: ""
+
+        return try {
+            when {
+                name.endsWith(".pdf") || mime.contains("pdf") -> {
+                    PDFBoxResourceLoader.init(context)
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        PDDocument.load(stream).use { doc ->
+                            val text = PDFTextStripper().getText(doc)
+                            extractFromRawText(text)
+                        }
+                    } ?: emptyList()
+                }
+                name.endsWith(".xlsx") || name.endsWith(".xls") || mime.contains("spreadsheet") || mime.contains("excel") -> {
+                    val sb = StringBuilder()
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        WorkbookFactory.create(stream).use { wb ->
+                            for (sheet in wb) {
+                                for (row in sheet) {
+                                    for (cell in row) {
+                                        sb.append(cell.toString()).append(" ")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    extractFromRawText(sb.toString())
+                }
+                else -> {
+                    val sb = StringBuilder()
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        BufferedReader(InputStreamReader(stream)).use { reader ->
+                            var line = reader.readLine()
+                            while (line != null) {
+                                sb.append(line).append("\n")
+                                line = reader.readLine()
+                            }
+                        }
+                    }
+                    extractFromRawText(sb.toString())
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+}
+
+
+================================================================================
+11. app/src/main/java/com/aks/smssender3d/SmsSenderService.kt
+================================================================================
+package com.aks.smssender3d
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.IBinder
+import android.telephony.SmsManager
+import android.telephony.SubscriptionManager
+import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+enum class SimMode {
+    SIM_1, SIM_2, AUTO_90_ROTATION
+}
+
+data class SmsReportItem(
+    val number: String,
+    val simSlot: String,
+    val status: String,
+    val timestamp: String
+)
+
+data class SendingState(
+    val isRunning: Boolean = false,
+    val isPaused: Boolean = false,
+    val totalCount: Int = 0,
+    val currentIndex: Int = 0,
+    val currentNumber: String = "",
+    val activeSimLabel: String = "SIM 1",
+    val delaySeconds: Int = 3,
+    val sentCount: Int = 0,
+    val failedCount: Int = 0,
+    val reports: List<SmsReportItem> = emptyList()
+)
+
+class SmsSenderService : Service() {
+
+    private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private var sendingJob: Job? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START -> {
+                val numbers = intent.getStringArrayListExtra(EXTRA_NUMBERS) ?: arrayListOf()
+                val message = intent.getStringExtra(EXTRA_MESSAGE) ?: ""
+                val delaySec = intent.getIntExtra(EXTRA_DELAY, 3).coerceAtLeast(1)
+                val simModeName = intent.getStringExtra(EXTRA_SIM_MODE) ?: SimMode.AUTO_90_ROTATION.name
+                val simMode = runCatching { SimMode.valueOf(simModeName) }.getOrDefault(SimMode.AUTO_90_ROTATION)
+
+                startForeground(NOTIF_ID, buildNotification("Sending SMS..."))
+                startSendingLoop(numbers, message, delaySec, simMode)
+            }
+            ACTION_PAUSE -> {
+                _state.value = _state.value.copy(isPaused = true)
+            }
+            ACTION_RESUME -> {
+                _state.value = _state.value.copy(isPaused = false)
+            }
+            ACTION_STOP -> {
+                sendingJob?.cancel()
+                _state.value = _state.value.copy(isRunning = false, isPaused = false, currentNumber = "")
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startSendingLoop(
+        numbers: List<String>,
+        message: String,
+        delaySeconds: Int,
+        simMode: SimMode
+    ) {
+        sendingJob?.cancel()
+        _state.value = SendingState(
+            isRunning = true,
+            isPaused = false,
+            totalCount = numbers.size,
+            currentIndex = 0,
+            currentNumber = numbers.firstOrNull() ?: "",
+            activeSimLabel = if (simMode == SimMode.SIM_2) "SIM 2" else "SIM 1",
+            delaySeconds = delaySeconds,
+            sentCount = 0,
+            failedCount = 0,
+            reports = emptyList()
+        )
+
+        sendingJob = serviceScope.launch {
+            var currentSimSlot = if (simMode == SimMode.SIM_2) 1 else 0
+
+            for ((index, number) in numbers.withIndex()) {
+                while (_state.value.isPaused && isActive) {
+                    delay(300)
+                }
+                if (!isActive) break
+
+                currentSimSlot = when (simMode) {
+                    SimMode.AUTO_90_ROTATION -> (index / 90) % 2
+                    SimMode.SIM_1 -> 0
+                    SimMode.SIM_2 -> 1
+                }
+
+                val simLabel = if (currentSimSlot == 0) "SIM 1" else "SIM 2"
+                _state.value = _state.value.copy(
+                    currentIndex = index + 1,
+                    currentNumber = number,
+                    activeSimLabel = simLabel
+                )
+                updateNotification("Sending (${index + 1}/${numbers.size}) via $simLabel: $number")
+
+                val sentOk = sendSingleSms(number, message, currentSimSlot)
+                val timeStr = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+                val report = SmsReportItem(
+                    number = number,
+                    simSlot = simLabel,
+                    status = if (sentOk) "SENT" else "FAILED",
+                    timestamp = timeStr
+                )
+
+                val updatedReports = listOf(report) + _state.value.reports
+                _state.value = _state.value.copy(
+                    sentCount = _state.value.sentCount + if (sentOk) 1 else 0,
+                    failedCount = _state.value.failedCount + if (sentOk) 0 else 1,
+                    reports = updatedReports
+                )
+
+                if (index < numbers.lastIndex && isActive) {
+                    delay(delaySeconds * 1000L)
+                }
+            }
+
+            _state.value = _state.value.copy(isRunning = false, isPaused = false, currentNumber = "")
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+    }
+
+    private fun sendSingleSms(number: String, message: String, simSlotIndex: Int): Boolean {
+        return try {
+            val subManager = getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager
+            val activeSubs = try {
+                subManager.activeSubscriptionInfoList ?: emptyList()
+            } catch (_: SecurityException) {
+                emptyList()
+            }
+            val targetSub = activeSubs.firstOrNull { it.simSlotIndex == simSlotIndex }
+                ?: activeSubs.getOrNull(simSlotIndex)
+                ?: activeSubs.firstOrNull()
+
+            val smsManager = if (targetSub != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                getSystemService(SmsManager::class.java).createForSubscriptionId(targetSub.subscriptionId)
+            } else if (targetSub != null) {
+                @Suppress("DEPRECATION")
+                SmsManager.getSmsManagerForSubscriptionId(targetSub.subscriptionId)
+            } else {
+                @Suppress("DEPRECATION")
+                SmsManager.getDefault()
+            }
+
+            if (message.length > 160) {
+                val parts = smsManager.divideMessage(message)
+                smsManager.sendMultipartTextMessage(number, null, parts, null, null)
+            } else {
+                smsManager.sendTextMessage(number, null, message, null, null)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "AKS SMS 3D Sender",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(text: String): Notification {
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("AKS SMS 3D")
+            .setContentText(text)
+            .setSmallIcon(R.drawable.ic_msg_launcher)
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun updateNotification(text: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.notify(NOTIF_ID, buildNotification(text))
+    }
+
+    override fun onDestroy() {
+        sendingJob?.cancel()
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val CHANNEL_ID = "aks_sms_3d_channel"
+        const val NOTIF_ID = 101
+        const val ACTION_START = "com.aks.smssender3d.START"
+        const val ACTION_PAUSE = "com.aks.smssender3d.PAUSE"
+        const val ACTION_RESUME = "com.aks.smssender3d.RESUME"
+        const val ACTION_STOP = "com.aks.smssender3d.STOP"
+
+        const val EXTRA_NUMBERS = "extra_numbers"
+        const val EXTRA_MESSAGE = "extra_message"
+        const val EXTRA_DELAY = "extra_delay"
+        const val EXTRA_SIM_MODE = "extra_sim_mode"
+
+        private val _state = MutableStateFlow(SendingState())
+        val state: StateFlow<SendingState> = _state
+    }
+}
+
+
+================================================================================
+12. app/src/main/java/com/aks/smssender3d/UiComponents.kt
+================================================================================
+package com.aks.smssender3d
+
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.
